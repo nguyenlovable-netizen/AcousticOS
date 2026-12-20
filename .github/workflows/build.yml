@@ -1,0 +1,61 @@
+name: Build AcousticOS APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'admin/**'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xac dinh thu muc du an
+        run: |
+          if [ -f AcousticOS.zip ]; then
+            rm -rf _proj && mkdir _proj && unzip -q AcousticOS.zip -d _proj
+            echo "PROJ=_proj/AcousticOS" >> "$GITHUB_ENV"
+          else
+            echo "PROJ=." >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Tao keystore
+        working-directory: ${{ env.PROJ }}
+        run: base64 -d app/acousticos.keystore.b64 > app/acousticos.keystore
+
+      - name: Build APK
+        working-directory: ${{ env.PROJ }}
+        run: gradle assembleRelease -PappVersionCode=${{ github.run_number }} --stacktrace
+
+      - name: Doi ten APK
+        working-directory: ${{ env.PROJ }}
+        run: cp app/build/outputs/apk/release/app-release.apk AcousticOS.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AcousticOS-apk
+          path: ${{ env.PROJ }}/AcousticOS.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: AcousticOS ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          files: ${{ env.PROJ }}/AcousticOS.apk
+          make_latest: true
